@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.github import router as github_router
 from app.core.config import settings
 from app.core.supabase_client import check_supabase_connection
 
@@ -9,7 +10,7 @@ app = FastAPI(
     description="AI-powered Codebase Intelligence Platform",
     version="1.0.0",
 )
-
+app.include_router(github_router, prefix=settings.API_PREFIX)
 
 # Allow frontend communication
 app.add_middleware(
