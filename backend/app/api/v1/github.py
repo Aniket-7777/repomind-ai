@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app.ingestion.code_parser import python_parser
 from app.ingestion.filters import MAX_FILE_SIZE, is_allowed_file
 from app.ingestion.github_client import GitHubClient
+from app.ingestion.relationship_extractor import relationship_extractor
 from app.schemas.github import RepositoryInspectRequest
 
 router = APIRouter(prefix="/github", tags=["GitHub Integration"])
@@ -165,4 +166,51 @@ async def parse_github_file(
             "has_errors": parsed_data["has_errors"],
         },
         "parsed_data": parsed_data,
+    }
+
+
+@router.get("/analyze-relationships")
+async def analyze_github_relationships(
+    owner: str = Query(min_length=1, max_length=39),
+    repo: str = Query(min_length=1, max_length=100),
+    path: str = Query(min_length=1, max_length=500),
+    ref: str = Query(min_length=1, max_length=250),
+):
+    # This endpoint currently supports Python only
+    if not path.lower().endswith(".py"):
+        raise HTTPException(
+            status_code=400,
+            detail="Relationship analysis currently supports Python files only",
+        )
+
+    if not is_allowed_file(path):
+        raise HTTPException(status_code=400, detail="This file type is not supported")
+
+    # Retrieve source from GitHub
+    file_data = await github.get_file(owner, repo, path, ref)
+
+    if file_data.get("type") != "file":
+        raise HTTPException(status_code=400, detail="Requested resource is not a file")
+
+    if file_data.get("size", 0) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413, detail="File exceeds the maximum allowed size"
+        )
+
+    content = github.decode_file_content(file_data)
+
+    # Extract relationships
+    result = relationship_extractor.extract(content)
+
+    return {
+        "success": True,
+        "repository": f"{owner}/{repo}",
+        "branch": ref,
+        "file": {"name": file_data["name"], "path": file_data["path"]},
+        "summary": {
+            "function_calls": len(result["calls"]),
+            "inheritance_relationships": len(result["class_relationships"]),
+            "imports": len(result["imports"]),
+        },
+        "relationships": result,
     }
