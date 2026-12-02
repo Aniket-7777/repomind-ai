@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 
+from app.ingestion.code_parser import python_parser
 from app.ingestion.filters import MAX_FILE_SIZE, is_allowed_file
 from app.ingestion.github_client import GitHubClient
 from app.schemas.github import RepositoryInspectRequest
@@ -110,4 +111,58 @@ async def get_repository_file(
             "size": file_size,
             "content": content,
         },
+    }
+
+
+@router.get("/parse-file")
+async def parse_github_file(
+    owner: str = Query(
+        min_length=1,
+        max_length=39,
+        pattern=r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$",
+    ),
+    repo: str = Query(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._-]+$"),
+    path: str = Query(min_length=1, max_length=500),
+    ref: str = Query(min_length=1, max_length=250),
+):
+    # Validate file type
+    if not is_allowed_file(path):
+        raise HTTPException(status_code=400, detail="This file type is not supported")
+
+    # Fetch file from GitHub
+    file_data = await github.get_file(owner, repo, path, ref)
+
+    if file_data.get("type") != "file":
+        raise HTTPException(status_code=400, detail="Requested resource is not a file")
+
+    file_size = file_data.get("size", 0)
+
+    if file_size > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413, detail="File exceeds the maximum allowed size"
+        )
+
+    # Decode GitHub file content
+    content = github.decode_file_content(file_data)
+
+    # Parse Python source code
+    parsed_data = python_parser.parse(content)
+
+    return {
+        "success": True,
+        "repository": f"{owner}/{repo}",
+        "branch": ref,
+        "file": {
+            "name": file_data["name"],
+            "path": file_data["path"],
+            "size": file_size,
+        },
+        "summary": {
+            "classes": len(parsed_data["classes"]),
+            "functions": len(parsed_data["functions"]),
+            "imports": len(parsed_data["imports"]),
+            "calls": len(parsed_data["calls"]),
+            "has_errors": parsed_data["has_errors"],
+        },
+        "parsed_data": parsed_data,
     }
