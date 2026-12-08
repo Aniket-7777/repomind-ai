@@ -7,20 +7,23 @@ load_dotenv()
 
 class Settings:
     APP_NAME = os.getenv("APP_NAME", "RepoMind AI")
-
     APP_ENV = os.getenv("APP_ENV", "development")
 
     API_PREFIX = "/api/v1"
 
     SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-
     SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
-
     GITHUB_API_URL = "https://api.github.com"
 
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://127.0.0.1:5173")
+
+    EMBEDDING_MODEL = os.getenv(
+        "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+    )
+    EMBEDDING_DIMENSIONS = 384
 
 
 settings = Settings()
