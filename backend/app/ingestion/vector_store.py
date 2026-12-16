@@ -40,12 +40,7 @@ class VectorStore:
         chunks: list[dict[str, Any]],
         batch_size: int = 100,
     ) -> int:
-        """
-        Insert or update code chunks.
-
-        Each chunk must contain repository_owner, repository_name,
-        branch, file_path, chunk_index, content and embedding.
-        """
+        """Insert or update code chunks."""
         if not chunks:
             return 0
 
@@ -142,6 +137,39 @@ class VectorStore:
         response = self.client.rpc(
             "match_code_chunks",
             {
+                "query_embedding": self._format_vector(query_embedding),
+                "match_count": top_k,
+                "filter_owner": repository_owner,
+                "filter_repo": repository_name,
+            },
+        ).execute()
+
+        return response.data or []
+
+    def search_hybrid_chunks(
+        self,
+        query_text: str,
+        query_embedding: list[float],
+        top_k: int = 10,
+        repository_owner: str | None = None,
+        repository_name: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """
+        Retrieve code chunks using vector similarity,
+        keyword relevance and metadata-aware ranking.
+        """
+        if not query_text or not query_text.strip():
+            raise ValueError("Query text cannot be empty.")
+
+        self._validate_embedding(query_embedding)
+
+        if top_k < 1:
+            raise ValueError("top_k must be at least 1.")
+
+        response = self.client.rpc(
+            "hybrid_search_code_chunks",
+            {
+                "query_text": query_text,
                 "query_embedding": self._format_vector(query_embedding),
                 "match_count": top_k,
                 "filter_owner": repository_owner,

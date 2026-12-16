@@ -25,5 +25,10 @@ class Settings:
     )
     EMBEDDING_DIMENSIONS = 384
 
+    # LLM configuration
+    LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
 
 settings = Settings()
