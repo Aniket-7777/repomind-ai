@@ -18,6 +18,11 @@ class Settings:
     GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
     GITHUB_API_URL = "https://api.github.com"
 
+    NEO4J_URI = os.getenv("NEO4J_URI", "")
+    NEO4J_USERNAME = os.getenv("NEO4J_USERNAME", "neo4j")
+    NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "")
+    NEO4J_DATABASE = os.getenv("NEO4J_DATABASE", "neo4j")
+
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://127.0.0.1:5173")
 
     EMBEDDING_MODEL = os.getenv(

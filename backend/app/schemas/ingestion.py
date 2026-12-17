@@ -14,15 +14,25 @@ class FailedFile(BaseModel):
 
 
 class IngestionSummary(BaseModel):
+    # Repository processing statistics
     total_eligible_python_files: int
     files_selected: int
-    files_indexed: int
-    chunks_stored: int
     files_skipped: int
-    files_failed: int
     max_files: int
     file_limit_reached: bool
     tree_truncated: bool
+
+    # Supabase vector indexing statistics
+    files_indexed: int
+    chunks_stored: int
+    files_failed: int
+
+    # Neo4j graph indexing statistics
+    graph_files_indexed: int
+    graph_classes_stored: int
+    graph_functions_stored: int
+    graph_calls_resolved: int
+    graph_files_failed: int
 
 
 class IngestionResponse(BaseModel):
@@ -31,3 +41,4 @@ class IngestionResponse(BaseModel):
     branch: str
     summary: IngestionSummary
     failed_files: list[FailedFile]
+    graph_failed_files: list[FailedFile]
