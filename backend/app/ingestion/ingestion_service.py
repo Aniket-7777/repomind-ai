@@ -80,6 +80,12 @@ class RepositoryIngestionService:
         graph_functions_stored = 0
         graph_calls_resolved = 0
 
+        # Repository-wide relationship resolution statistics.
+        graph_imports_resolved = 0
+        graph_inheritance_resolved = 0
+        graph_cross_file_calls_resolved = 0
+        graph_resolution_error = None
+
         # Error tracking.
         failed_files: list[dict[str, str]] = []
         graph_failed_files: list[dict[str, str]] = []
@@ -199,7 +205,41 @@ class RepositoryIngestionService:
                     }
                 )
 
-        # 11. Prepare the final ingestion response.
+        # 11. Resolve repository-wide relationships.
+        # This must happen AFTER all selected files have been stored
+        # so imports and calls can find their target files and symbols.
+        if graph_files_indexed > 0:
+            try:
+                resolution_result = self.graph_store.resolve_repository_relationships(
+                    owner=owner,
+                    repo=repo,
+                    branch=selected_branch,
+                )
+
+                graph_imports_resolved = resolution_result.get("imports_resolved", 0)
+
+                graph_inheritance_resolved = resolution_result.get(
+                    "inheritance_resolved", 0
+                )
+
+                graph_cross_file_calls_resolved = resolution_result.get(
+                    "cross_file_calls_resolved", 0
+                )
+
+                # Include cross-file calls in the overall call count.
+                graph_calls_resolved += graph_cross_file_calls_resolved
+
+            except Exception as exc:
+                graph_resolution_error = str(exc)
+
+                graph_failed_files.append(
+                    {
+                        "path": "<repository-relationship-resolution>",
+                        "reason": graph_resolution_error,
+                    }
+                )
+
+        # 12. Prepare the final ingestion response.
         success = len(failed_files) == 0 and len(graph_failed_files) == 0
 
         return {
@@ -224,9 +264,15 @@ class RepositoryIngestionService:
                 "graph_functions_stored": graph_functions_stored,
                 "graph_calls_resolved": graph_calls_resolved,
                 "graph_files_failed": len(graph_failed_files),
+                # Repository-wide relationship resolution statistics.
+                "graph_imports_resolved": graph_imports_resolved,
+                "graph_inheritance_resolved": graph_inheritance_resolved,
+                "graph_cross_file_calls_resolved": (graph_cross_file_calls_resolved),
+                "graph_resolution_failed": (graph_resolution_error is not None),
             },
             "failed_files": failed_files,
             "graph_failed_files": graph_failed_files,
+            "graph_resolution_error": graph_resolution_error,
         }
 
 

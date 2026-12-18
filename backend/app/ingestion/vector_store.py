@@ -179,5 +179,102 @@ class VectorStore:
 
         return response.data or []
 
+    def get_chunks_for_graph_symbols(
+        self,
+        repository_owner: str,
+        repository_name: str,
+        branch: str,
+        symbols: list[dict[str, Any]],
+        max_chunks_per_file: int = 20,
+    ) -> list[dict[str, Any]]:
+        """Fetch actual source chunks matching graph-discovered symbols."""
+
+        if not symbols:
+            return []
+
+        if max_chunks_per_file < 1:
+            raise ValueError("max_chunks_per_file must be at least 1.")
+
+        grouped_symbols: dict[str, list[dict[str, Any]]] = {}
+
+        for symbol in symbols:
+            file_path = symbol.get("file_path")
+
+            if file_path:
+                grouped_symbols.setdefault(file_path, []).append(symbol)
+
+        retrieved = []
+
+        for file_path, file_symbols in grouped_symbols.items():
+            response = (
+                self.client.table("code_chunks")
+                .select(
+                    "id,repository_owner,repository_name,branch,"
+                    "file_path,content,start_line,end_line,language,metadata"
+                )
+                .eq("repository_owner", repository_owner)
+                .eq("repository_name", repository_name)
+                .eq("branch", branch)
+                .eq("file_path", file_path)
+                .order("start_line")
+                .limit(1000)
+                .execute()
+            )
+
+            rows = response.data or []
+
+            matched = []
+
+            for chunk in rows:
+                chunk_start = chunk.get("start_line")
+                chunk_end = chunk.get("end_line")
+
+                for symbol in file_symbols:
+                    symbol_start = symbol.get("start_line")
+                    symbol_end = symbol.get("end_line")
+
+                    if symbol_start is None or symbol_end is None:
+                        continue
+
+                    if chunk_start is None or chunk_end is None:
+                        continue
+
+                    overlaps = chunk_start <= symbol_end and chunk_end >= symbol_start
+
+                    if overlaps:
+                        metadata = chunk.get("metadata") or {}
+
+                        matched.append(
+                            {
+                                "id": chunk.get("id"),
+                                "repository_owner": chunk.get("repository_owner"),
+                                "repository_name": chunk.get("repository_name"),
+                                "branch": chunk.get("branch"),
+                                "file_path": chunk.get("file_path"),
+                                "content": chunk.get("content", ""),
+                                "start_line": chunk_start,
+                                "end_line": chunk_end,
+                                "language": chunk.get("language"),
+                                "function_name": (
+                                    metadata.get("name") or symbol.get("function_name")
+                                ),
+                                "chunk_type": (
+                                    metadata.get("chunk_type")
+                                    or symbol.get("chunk_type")
+                                    or "unknown"
+                                ),
+                                "final_score": None,
+                                "graph_relationships": symbol.get("relationships", []),
+                            }
+                        )
+                        break
+
+                if len(matched) >= max_chunks_per_file:
+                    break
+
+            retrieved.extend(matched)
+
+        return retrieved
+
 
 vector_store = VectorStore()
